@@ -1,0 +1,115 @@
+name: PAE-05 CP-P24.3-C lockfile once
+
+on:
+  push:
+    branches:
+      - pilot/pae05-cp-p243b-lockfile-once-20261123-01
+    paths:
+      - .github/workflows/pae05-cp-p243b-lockfile-once.yml
+
+permissions:
+  contents: read
+
+jobs:
+  generate-lockfile-once:
+    if: github.event.before == 'ea77897aff570d97d45764336458c7d7409a877f' && github.event.forced == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      STAGE: ${{ runner.temp }}/pae05_p243b_lockfile
+      NPM_CONFIG_CACHE: ${{ runner.temp }}/pae05_p243b_npm_cache
+      NPM_CONFIG_FETCH_RETRIES: "0"
+      NPM_CONFIG_AUDIT: "false"
+      NPM_CONFIG_FUND: "false"
+    steps:
+      - name: Checkout without credentials
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Pin Node 22.16.0
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.16.0'
+
+      - name: Fail closed on exact source and execution scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "pilot/pae05-cp-p243b-lockfile-once-20261123-01"
+          test "$(git rev-parse HEAD^)" = "ea77897aff570d97d45764336458c7d7409a877f"
+          test "$(git diff-tree --no-commit-id --name-status -r HEAD)" = "$(printf 'A\t.github/workflows/pae05-cp-p243b-lockfile-once.yml')"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(node --version)" = "v22.16.0"
+          test "$(npm --version)" = "10.9.2"
+          test ! -e package.json
+          test ! -e package-lock.json
+          test ! -e "$STAGE"
+          printf '%s\n' 'PASS_PINNED_PARENT_ONLY_ONE_WORKFLOW_FILE_NODE22_NPM10'
+
+      - name: Generate the only two temporary files once
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$STAGE"
+          cat > "$STAGE/package.json" <<'PAE05_MANIFEST'
+          {
+            "name": "pae05-cp-p22-synthetic-staging",
+            "version": "0.0.0",
+            "private": true,
+            "packageManager": "npm@10.9.2",
+            "engines": {
+              "node": ">=22.16.0 <23"
+            },
+            "devDependencies": {
+              "wrangler": "4.166.0"
+            }
+          }
+          PAE05_MANIFEST
+          cd "$STAGE"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact --registry=https://registry.npmjs.org/
+          node <<'PAE05_VERIFY'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const names = fs.readdirSync('.').sort();
+          assert.deepEqual(names, ['package-lock.json','package.json']);
+          const manifest = JSON.parse(fs.readFileSync('package.json','utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          assert.equal(manifest.private, true);
+          assert.equal(manifest.packageManager, 'npm@10.9.2');
+          assert.equal(manifest.devDependencies.wrangler,'4.166.0');
+          assert.equal(manifest.engines.node, '>=22.16.0 <23');
+          assert.equal(lock.lockfileVersion,3);
+          assert.equal(lock.name,manifest.name);
+          assert.equal(lock.version,manifest.version);
+          assert.equal(lock.packages[''].name,manifest.name);
+          assert.equal(lock.packages[''].version,manifest.version);
+          assert.deepEqual(lock.packages[''].devDependencies,manifest.devDependencies);
+          assert.equal(lock.packages['node_modules/wrangler'].version,'4.166.0');
+          const packages=Object.entries(lock.packages);
+          assert.ok(packages.length>2 && packages.length<1000);
+          for (const [name,p] of packages) {
+            assert.ok(name === '' || name.startsWith('node_modules/'),'INVALID_PACKAGE_PATH');
+            if (name==='') continue;
+            if (p.resolved) {
+              assert.ok(p.resolved.startsWith('https://registry.npmjs.org/'),'UNEXPECTED_REGISTRY_'+name);
+              assert.match(p.integrity||'',/^sha(512|256|1)-[A-Za-z0-9+/=]+$/,'MISSING_INTEGRITY_'+name);
+            }
+          }
+          console.log('PASS_LOCKFILE_STRUCTURE packages='+packages.length);
+          PAE05_VERIFY
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 2
+          test -z "$(git -C "$GITHUB_WORKSPACE" status --porcelain --untracked-files=all)"
+          sha256sum package.json package-lock.json
+          printf '%s\n' 'PASS_GENERATE_LOCKFILE_ONCE'
+
+      - name: Upload single one-day artifact only after PASS
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pae05-cp-p243b-lockfile-once
+          path: |
+            ${{ runner.temp }}/pae05_p243b_lockfile/package.json
+            ${{ runner.temp }}/pae05_p243b_lockfile/package-lock.json
+          if-no-files-found: error
+          retention-days: 1
