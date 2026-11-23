@@ -12,12 +12,10 @@ permissions:
 
 jobs:
   generate-lockfile-once:
-    if: github.event.before == 'ea77897aff570d97d45764336458c7d7409a877f' && github.event.forced == false
+    if: github.event.before == '5e1c0d8e177927cefa3c79c9ea88db16cd469cb6' && github.event.forced == false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
-      STAGE: ${{ runner.temp }}/pae05_p243b_lockfile
-      NPM_CONFIG_CACHE: ${{ runner.temp }}/pae05_p243b_npm_cache
       NPM_CONFIG_FETCH_RETRIES: "0"
       NPM_CONFIG_AUDIT: "false"
       NPM_CONFIG_FUND: "false"
@@ -35,11 +33,13 @@ jobs:
 
       - name: Fail closed on exact source and execution scope
         shell: bash
+        env:
+          STAGE: ${{ runner.temp }}/pae05_p243b_lockfile
         run: |
           set -euo pipefail
           test "$GITHUB_REF_NAME" = "pilot/pae05-cp-p243b-lockfile-once-20261123-01"
-          test "$(git rev-parse HEAD^)" = "ea77897aff570d97d45764336458c7d7409a877f"
-          test "$(git diff-tree --no-commit-id --name-status -r HEAD)" = "$(printf 'A\t.github/workflows/pae05-cp-p243b-lockfile-once.yml')"
+          test "$(git rev-parse HEAD^)" = "5e1c0d8e177927cefa3c79c9ea88db16cd469cb6"
+          test "$(git diff-tree --no-commit-id --name-status -r HEAD)" = "$(printf 'M\t.github/workflows/pae05-cp-p243b-lockfile-once.yml')"
           test -z "$(git status --porcelain --untracked-files=all)"
           test "$(node --version)" = "v22.16.0"
           test "$(npm --version)" = "10.9.2"
@@ -50,6 +50,9 @@ jobs:
 
       - name: Generate the only two temporary files once
         shell: bash
+        env:
+          STAGE: ${{ runner.temp }}/pae05_p243b_lockfile
+          NPM_CONFIG_CACHE: ${{ runner.temp }}/pae05_p243b_npm_cache
         run: |
           set -euo pipefail
           mkdir "$STAGE"
